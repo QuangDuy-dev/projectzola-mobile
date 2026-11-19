@@ -6,7 +6,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Audio } from 'expo-av';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { Mic, Send, Trash2 } from 'lucide-react-native';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
@@ -24,10 +28,15 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
   const [isSending, setIsSending] = useState(false);
   const [amplitudes, setAmplitudes] = useState<number[]>([]);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationRef = useRef(0);
   const amplitudesRef = useRef<number[]>([]);
+
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY, (status) => {
+    // Amplitude tracking if available
+    amplitudesRef.current.push(0.5);
+    setAmplitudes([...amplitudesRef.current.slice(-20)]);
+  });
 
   useEffect(() => {
     durationRef.current = duration;
@@ -35,51 +44,18 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
 
   const startRecording = async () => {
     try {
-      const permission = await Audio.requestPermissionsAsync();
+      const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
         onCancel();
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const recording = new Audio.Recording();
-      await recording.prepareToRecordAsync({
-        ...Audio.RecordingOptionsPresets.HIGH_QUALITY,
-        android: {
-          ...Audio.RecordingOptionsPresets.HIGH_QUALITY.android,
-          extension: '.m4a',
-          outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-          audioEncoder: Audio.AndroidAudioEncoder.AAC,
-        },
-        ios: {
-          ...Audio.RecordingOptionsPresets.HIGH_QUALITY.ios,
-          extension: '.m4a',
-          outputFormat: Audio.IOSOutputFormat.MPEG4AAC,
-        },
-      });
-
-      recording.setOnRecordingStatusUpdate((status) => {
-        if (status.isRecording && status.metering != null) {
-          // Metering is in dB, typically -160 to 0
-          const db = status.metering;
-          const normalized = Math.max(0, Math.min(1, (db + 160) / 160));
-          amplitudesRef.current.push(normalized);
-          setAmplitudes([...amplitudesRef.current.slice(-20)]);
-        }
-      });
-      recording.setProgressUpdateInterval(200);
-
-      await recording.startAsync();
-      recordingRef.current = recording;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
 
       timerRef.current = setInterval(() => {
         setDuration((prev) => {
           if (prev >= 300) {
-            // Max 300s (5 minutes) reached, auto stop
             void handleFinishRecording();
             return 300;
           }
@@ -96,21 +72,44 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
     void startRecording();
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (recordingRef.current) {
-        recordingRef.current.stopAndUnloadAsync().catch(() => undefined);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+      try {
+        if (recorder.isRecording) {
+          recorder.stop().catch(() => undefined);
+        }
+      } catch {
+        // Ignore stop error on unmount
       }
     };
   }, []);
 
+  const handleCancel = async () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+    try {
+      if (recorder.isRecording) {
+        await recorder.stop();
+      }
+    } catch {
+      // Ignore stop error
+    }
+    onCancel();
+  };
+
   const handleFinishRecording = async () => {
-    if (isSending || !recordingRef.current) return;
-    setIsSending(true);
+    if (isSending) return;
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
 
     try {
-      if (timerRef.current) clearInterval(timerRef.current);
-      await recordingRef.current.stopAndUnloadAsync();
-      const uri = recordingRef.current.getURI();
+      setIsSending(true);
+      await recorder.stop();
+      const uri = recorder.uri;
 
       if (!uri) {
         onCancel();
@@ -118,8 +117,8 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
       }
 
       const totalDuration = Math.max(1, durationRef.current);
-      const normalizedWave = normalizeWaveform(amplitudesRef.current, 48);
-      const waveformJson = JSON.stringify(normalizedWave);
+      const waveformArray = normalizeWaveform(amplitudesRef.current, 48);
+      const waveformJson = JSON.stringify(waveformArray);
 
       const file: UploadableFile = {
         uri,
@@ -129,41 +128,31 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
 
       await onSend(file, totalDuration, waveformJson);
     } catch (err) {
-      console.warn('Failed to stop/send voice recording:', err);
-      onCancel();
+      console.warn('Failed to send voice recording:', err);
     } finally {
       setIsSending(false);
+      onCancel();
     }
-  };
-
-  const handleCancelRecording = async () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (recordingRef.current) {
-      await recordingRef.current.stopAndUnloadAsync().catch(() => undefined);
-      recordingRef.current = null;
-    }
-    onCancel();
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.surfaceSecondary }]}>
+    <View style={[styles.container, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
       <Pressable
-        onPress={handleCancelRecording}
-        style={styles.cancelButton}
-        accessibilityLabel="Hủy ghi âm"
+        onPress={handleCancel}
+        style={[styles.actionBtn, { backgroundColor: colors.surfaceSecondary }]}
+        hitSlop={8}
       >
         <Trash2 size={20} color={colors.danger} />
       </Pressable>
 
-      <View style={styles.recordIndicatorRow}>
-        <View style={styles.redDot} />
-        <Mic size={18} color={colors.primary} />
-        <Text style={[styles.timerText, { color: colors.text }]}>
+      <View style={styles.centerArea}>
+        <View style={styles.recDot} />
+        <Text style={[styles.durationText, { color: colors.text }]}>
           {formatAudioDuration(duration)}
         </Text>
 
-        <View style={styles.liveWaveContainer}>
-          {amplitudes.slice(-12).map((amp, idx) => (
+        <View style={styles.wavePreview}>
+          {amplitudes.map((amp, idx) => (
             <View
               key={idx}
               style={[
@@ -181,8 +170,13 @@ export function VoiceRecorderBar({ onCancel, onSend }: VoiceRecorderBarProps) {
       <Pressable
         onPress={handleFinishRecording}
         disabled={isSending}
-        style={[styles.sendButton, { backgroundColor: colors.primary }]}
-        accessibilityLabel="Gửi tin nhắn thoại"
+        style={[
+          styles.actionBtn,
+          {
+            backgroundColor: isSending ? colors.border : colors.primary,
+          },
+        ]}
+        hitSlop={8}
       >
         {isSending ? (
           <ActivityIndicator size="small" color="#FFFFFF" />
@@ -200,45 +194,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderRadius: Radius.lg,
-    gap: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 56,
   },
-  cancelButton: {
-    padding: Spacing.sm,
+  actionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  recordIndicatorRow: {
+  centerArea: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: Spacing.md,
     gap: Spacing.xs,
   },
-  redDot: {
+  recDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     backgroundColor: '#EF4444',
   },
-  timerText: {
+  durationText: {
     ...Typography.sm,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
+    fontWeight: '500',
+    minWidth: 40,
   },
-  liveWaveContainer: {
+  wavePreview: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    marginLeft: Spacing.sm,
     height: 24,
+    gap: 2,
+    marginLeft: Spacing.sm,
   },
   liveBar: {
-    width: 3,
-    borderRadius: Radius.xs,
-  },
-  sendButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 2.5,
+    borderRadius: 1.5,
   },
 });

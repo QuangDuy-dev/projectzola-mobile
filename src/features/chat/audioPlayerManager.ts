@@ -1,9 +1,9 @@
-import { Audio } from 'expo-av';
+import { type AudioPlayer } from 'expo-audio';
 
 type AudioStopListener = () => void;
 
 class AudioPlayerManager {
-  private currentSound: Audio.Sound | null = null;
+  private currentPlayer: AudioPlayer | null = null;
   private currentUri: string | null = null;
   private stopListeners: Set<AudioStopListener> = new Set();
 
@@ -15,11 +15,11 @@ class AudioPlayerManager {
   }
 
   public async playSound(
-    sound: Audio.Sound,
+    player: AudioPlayer,
     uri: string,
     onStop?: AudioStopListener
   ): Promise<void> {
-    if (this.currentSound && this.currentSound !== sound) {
+    if (this.currentPlayer && this.currentPlayer !== player) {
       this.stopListeners.forEach((fn) => {
         try {
           fn();
@@ -28,14 +28,13 @@ class AudioPlayerManager {
         }
       });
       try {
-        await this.currentSound.stopAsync();
-        await this.currentSound.unloadAsync();
+        this.currentPlayer.pause();
       } catch {
-        // Ignore unload error
+        // Ignore pause error
       }
     }
 
-    this.currentSound = sound;
+    this.currentPlayer = player;
     this.currentUri = uri;
     if (onStop) {
       this.stopListeners.add(onStop);
@@ -51,14 +50,13 @@ class AudioPlayerManager {
       }
     });
 
-    if (this.currentSound) {
+    if (this.currentPlayer) {
       try {
-        await this.currentSound.stopAsync();
-        await this.currentSound.unloadAsync();
+        this.currentPlayer.pause();
       } catch {
-        // Ignore unload error
+        // Ignore pause error
       }
-      this.currentSound = null;
+      this.currentPlayer = null;
       this.currentUri = null;
     }
   }

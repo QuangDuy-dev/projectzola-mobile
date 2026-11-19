@@ -6,12 +6,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Audio } from 'expo-av';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { Pause, Play } from 'lucide-react-native';
 import { audioPlayerManager } from './audioPlayerManager';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
-import { getMediaHeaders } from '@/utils/mediaUrl';
 import { formatAudioDuration, parseWaveformJson } from '@/utils/waveformHelper';
 
 export interface VoiceMessageBubbleProps {
@@ -33,7 +32,7 @@ export function VoiceMessageBubble({
   const [playbackProgress, setPlaybackProgress] = useState(0); // 0 to 1
   const [currentPositionSec, setCurrentPositionSec] = useState(0);
 
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
   const bars = parseWaveformJson(waveformJson, 48);
 
   useEffect(() => {
@@ -45,8 +44,13 @@ export function VoiceMessageBubble({
 
     return () => {
       unregister();
-      if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => undefined);
+      if (playerRef.current) {
+        try {
+          playerRef.current.pause();
+          playerRef.current.remove();
+        } catch {
+          // Ignore release error
+        }
       }
     };
   }, []);
@@ -54,8 +58,8 @@ export function VoiceMessageBubble({
   const handleTogglePlay = async () => {
     if (isLoading) return;
 
-    if (isPlaying && soundRef.current) {
-      await soundRef.current.pauseAsync();
+    if (isPlaying && playerRef.current) {
+      playerRef.current.pause();
       setIsPlaying(false);
       return;
     }
@@ -63,93 +67,89 @@ export function VoiceMessageBubble({
     try {
       setIsLoading(true);
 
-      if (!soundRef.current) {
-        await Audio.setAudioModeAsync({
-          playsInSilentModeIOS: true,
-          staysActiveInBackground: false,
-        });
-
-        const headers = getMediaHeaders(uri);
-        const { sound } = await Audio.Sound.createAsync(
-          { uri, headers },
-          { shouldPlay: true, progressUpdateIntervalMillis: 100 },
-          (status) => {
-            if (status.isLoaded) {
-              if (status.durationMillis && status.durationMillis > 0) {
-                const progress = status.positionMillis / status.durationMillis;
-                setPlaybackProgress(progress);
-                setCurrentPositionSec(Math.round(status.positionMillis / 1000));
-              }
-              if (status.didJustFinish) {
-                setIsPlaying(false);
-                setPlaybackProgress(0);
-                setCurrentPositionSec(0);
-              }
-            }
+      if (!playerRef.current) {
+        const player = createAudioPlayer({ uri });
+        player.addListener('playbackStatusUpdate', (status) => {
+          if (status.duration && status.duration > 0) {
+            const progress = Math.min(1, Math.max(0, status.currentTime / status.duration));
+            setPlaybackProgress(progress);
+            setCurrentPositionSec(Math.round(status.currentTime));
           }
-        );
-
-        soundRef.current = sound;
-        await audioPlayerManager.playSound(sound, uri, () => {
-          setIsPlaying(false);
-          setPlaybackProgress(0);
-          setCurrentPositionSec(0);
+          if (status.playbackState === 'ended' || (status.duration && status.currentTime >= status.duration)) {
+            setIsPlaying(false);
+            setPlaybackProgress(0);
+            setCurrentPositionSec(0);
+          }
         });
-      } else {
-        await audioPlayerManager.playSound(soundRef.current, uri);
-        await soundRef.current.playAsync();
+        playerRef.current = player;
       }
 
+      await audioPlayerManager.playSound(playerRef.current, uri, () => {
+        setIsPlaying(false);
+        setPlaybackProgress(0);
+        setCurrentPositionSec(0);
+      });
+
+      playerRef.current.play();
       setIsPlaying(true);
     } catch (err) {
-      console.warn('Failed to play voice message:', err);
+      console.warn('Voice playback error:', err);
       setIsPlaying(false);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const activeBarCount = Math.floor(bars.length * playbackProgress);
-  const displayDuration = isPlaying
+  const bubbleBg = isSentByMe ? colors.sentBubble : colors.receivedBubble;
+  const textColor = colors.text;
+  const iconColor = isSentByMe ? colors.primary : colors.text;
+  const barActiveColor = isSentByMe ? colors.primary : colors.text;
+  const barInactiveColor = colors.border;
+
+  const displayDuration = currentPositionSec > 0
     ? formatAudioDuration(currentPositionSec)
     : formatAudioDuration(durationSeconds);
 
-  const primaryColor = isSentByMe ? colors.primary : colors.primaryDark;
-  const inactiveBarColor = isSentByMe ? '#BFDBFE' : colors.border;
-  const activeBarColor = primaryColor;
-
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: bubbleBg }]}>
       <Pressable
         onPress={handleTogglePlay}
         style={[
           styles.playButton,
-          { backgroundColor: isSentByMe ? colors.primary : colors.surfaceSecondary },
+          {
+            backgroundColor: isSentByMe
+              ? colors.primary + '18'
+              : colors.surfaceSecondary,
+          },
         ]}
-        accessibilityLabel={isPlaying ? 'Tạm dừng tin nhắn thoại' : 'Phát tin nhắn thoại'}
+        hitSlop={8}
       >
         {isLoading ? (
-          <ActivityIndicator size="small" color={isSentByMe ? '#FFFFFF' : colors.primary} />
+          <ActivityIndicator size="small" color={iconColor} />
         ) : isPlaying ? (
-          <Pause size={18} color={isSentByMe ? '#FFFFFF' : colors.primary} />
+          <Pause size={18} color={iconColor} />
         ) : (
-          <Play size={18} color={isSentByMe ? '#FFFFFF' : colors.primary} style={{ marginLeft: 2 }} />
+          <Play size={18} color={iconColor} style={{ marginLeft: 2 }} />
         )}
       </Pressable>
 
-      <View style={styles.waveformContainer}>
-        <View style={styles.barsRow}>
-          {bars.map((heightNorm, idx) => {
-            const barHeight = Math.max(4, Math.round(heightNorm * 24));
-            const isPlayed = idx <= activeBarCount;
+      <View style={styles.waveformWrapper}>
+        <View style={styles.barsContainer}>
+          {bars.map((heightNorm, index) => {
+            const barProgress = index / bars.length;
+            const isFilled = barProgress <= playbackProgress;
+            const barHeight = Math.max(4, Math.round(heightNorm * 28));
+
             return (
               <View
-                key={idx}
+                key={index}
                 style={[
                   styles.bar,
                   {
                     height: barHeight,
-                    backgroundColor: isPlayed ? activeBarColor : inactiveBarColor,
+                    backgroundColor: isFilled
+                      ? barActiveColor
+                      : barInactiveColor,
                   },
                 ]}
               />
@@ -157,7 +157,7 @@ export function VoiceMessageBubble({
           })}
         </View>
 
-        <Text style={[styles.durationText, { color: isSentByMe ? colors.primary : colors.muted }]}>
+        <Text style={[styles.durationText, { color: textColor }]}>
           {displayDuration}
         </Text>
       </View>
@@ -169,36 +169,35 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.xs,
-    minWidth: 190,
-    maxWidth: 240,
-    gap: Spacing.sm,
+    borderRadius: Radius.lg,
+    maxWidth: 260,
   },
   playButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: Spacing.xs,
   },
-  waveformContainer: {
+  waveformWrapper: {
     flex: 1,
     justifyContent: 'center',
   },
-  barsRow: {
+  barsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 26,
-    gap: 2,
+    height: 30,
+    gap: 1.5,
   },
   bar: {
-    width: 3,
-    borderRadius: Radius.xs,
+    width: 2.5,
+    borderRadius: 1.5,
   },
   durationText: {
     ...Typography.xs,
-    fontWeight: '600',
     marginTop: 2,
   },
 });
