@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Modal,
   Pressable,
   StyleSheet,
   Text,
+  Vibration,
   View,
 } from 'react-native';
 import { Phone, PhoneCall, PhoneOff, Video } from 'lucide-react-native';
@@ -28,6 +29,29 @@ export function IncomingCallModal({
   onReject,
 }: IncomingCallModalProps) {
   const isVideo = callType === 'Video';
+
+  useEffect(() => {
+    if (visible) {
+      try {
+        Vibration.vibrate([500, 1000], true);
+      } catch {
+        // Fallback for environments without vibration
+      }
+    } else {
+      try {
+        Vibration.cancel();
+      } catch {
+        // Fallback
+      }
+    }
+    return () => {
+      try {
+        Vibration.cancel();
+      } catch {
+        // Fallback
+      }
+    };
+  }, [visible]);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onReject}>
