@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -12,8 +13,10 @@ import {
   CheckCheck,
   Copy,
   CornerUpLeft,
+  FileText,
   Pin,
   PinOff,
+  Play,
   Trash2,
 } from 'lucide-react-native';
 import { CallLogCard } from './CallLogCard';
@@ -37,7 +40,7 @@ export interface MessageBubbleProps {
   onPin?: (messageId: string) => void;
   onUnpin?: (messageId: string) => void;
   onToggleReaction?: (messageId: string, reactionType: string) => void;
-  onVotePoll?: (pollId: string, optionId: string) => void;
+  onVotePoll?: (pollId: string, optionIds: string[]) => void;
   onClosePoll?: (pollId: string) => void;
   onCallBack?: (partnerId: string, partnerName: string, type: CallType) => void;
   onImagePress?: (uri: string) => void;
@@ -70,6 +73,21 @@ export function MessageBubble({
   const audioUri = resolveMediaUrl(audioAttachment?.storageUrl);
 
   const imageAttachments = message.attachments?.filter((m) => m.attachmentType === 'Image') ?? [];
+  const videoAttachments = message.attachments?.filter((m) => m.attachmentType === 'Video') ?? [];
+  const fileAttachments =
+    message.attachments?.filter(
+      (m) =>
+        m.attachmentType !== 'Image' &&
+        m.attachmentType !== 'Audio' &&
+        m.attachmentType !== 'Video'
+    ) ?? [];
+
+  const formatFileSize = (bytes?: number): string => {
+    if (!bytes || bytes <= 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   // Group text into mentions and regular words
   const renderFormattedText = (text: string) => {
@@ -183,7 +201,7 @@ export function MessageBubble({
             <PollCard
               poll={message.poll}
               currentUserId={currentUserId}
-              onVote={(optId) => onVotePoll?.(message.poll!.id, optId)}
+              onVote={(optIds) => onVotePoll?.(message.poll!.id, optIds)}
               onClose={(pId) => onClosePoll?.(pId)}
             />
           ) : isVoice && audioUri ? (
@@ -217,6 +235,105 @@ export function MessageBubble({
                           contentFit="cover"
                           transition={150}
                         />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {/* Media Videos Grid */}
+              {videoAttachments.length > 0 ? (
+                <View style={styles.mediaGrid}>
+                  {videoAttachments.map((media, idx) => {
+                    const resolvedUri = resolveMediaUrl(media.storageUrl);
+                    const thumbnailUri = resolveMediaUrl(media.thumbnailUrl) || resolvedUri;
+                    if (!resolvedUri) return null;
+                    return (
+                      <Pressable
+                        key={idx}
+                        onPress={() => onImagePress?.(resolvedUri)}
+                        style={styles.mediaThumbContainer}
+                      >
+                        {thumbnailUri ? (
+                          <Image
+                            source={{
+                              uri: thumbnailUri,
+                              headers: getMediaHeaders(thumbnailUri),
+                            }}
+                            style={styles.mediaThumb}
+                            contentFit="cover"
+                            transition={150}
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              styles.mediaThumb,
+                              {
+                                backgroundColor: '#1E293B',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              },
+                            ]}
+                          />
+                        )}
+                        <View style={styles.videoPlayOverlay}>
+                          <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {/* File Attachments */}
+              {fileAttachments.length > 0 ? (
+                <View style={styles.fileListContainer}>
+                  {fileAttachments.map((file, idx) => {
+                    const fileUri = resolveMediaUrl(file.storageUrl);
+                    const fileName =
+                      file.originalFileName ||
+                      file.storageUrl.split('/').pop() ||
+                      'Tệp đính kèm';
+                    const sizeStr = formatFileSize(file.fileSizeBytes);
+                    return (
+                      <Pressable
+                        key={idx}
+                        onPress={() => {
+                          if (fileUri) void Linking.openURL(fileUri);
+                        }}
+                        style={[
+                          styles.fileCard,
+                          {
+                            backgroundColor: isSentByMe
+                              ? `${colors.primaryDark}15`
+                              : colors.surfaceSecondary,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.fileIconBox,
+                            { backgroundColor: colors.primaryLight },
+                          ]}
+                        >
+                          <FileText size={20} color={colors.primary} />
+                        </View>
+                        <View style={styles.fileInfo}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.fileNameText, { color: colors.text }]}
+                          >
+                            {fileName}
+                          </Text>
+                          {sizeStr ? (
+                            <Text
+                              style={[styles.fileSizeText, { color: colors.muted }]}
+                            >
+                              {sizeStr}
+                            </Text>
+                          ) : null}
+                        </View>
                       </Pressable>
                     );
                   })}
@@ -433,6 +550,49 @@ const styles = StyleSheet.create({
   mediaThumbContainer: {
     borderRadius: Radius.sm,
     overflow: 'hidden',
+    position: 'relative',
+  },
+  videoPlayOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileListContainer: {
+    gap: Spacing.xs,
+    marginVertical: 4,
+  },
+  fileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: Spacing.sm,
+    maxWidth: 240,
+  },
+  fileIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileInfo: {
+    flex: 1,
+  },
+  fileNameText: {
+    ...Typography.sm,
+    fontWeight: '600',
+  },
+  fileSizeText: {
+    ...Typography.xs,
+    marginTop: 2,
   },
   mediaThumb: {
     width: 140,

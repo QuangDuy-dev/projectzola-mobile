@@ -96,6 +96,29 @@ export default function SessionsScreen() {
     );
   };
 
+  const handleLogoutAllEverywhere = () => {
+    Alert.alert(
+      'Đăng xuất tất cả thiết bị',
+      'Bạn có chắc chắn muốn đăng xuất khỏi tất cả thiết bị (bao gồm thiết bị này)?',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Đăng xuất tất cả',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await authService.logoutAll(false);
+              logout();
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : 'Lỗi đăng xuất';
+              Alert.alert('Lỗi', msg);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const getDeviceIcon = (deviceInfo: string) => {
     const d = deviceInfo.toLowerCase();
     if (d.includes('phone') || d.includes('android') || d.includes('ios') || d.includes('mobile')) {
@@ -155,15 +178,26 @@ export default function SessionsScreen() {
           }
           ListHeaderComponent={
             sessions.length > 1 ? (
-              <Pressable
-                onPress={handleLogoutAllOther}
-                style={[styles.logoutAllBtn, { backgroundColor: `${colors.danger}15` }]}
-              >
-                <LogOut size={16} color={colors.danger} />
-                <Text style={[styles.logoutAllText, { color: colors.danger }]}>
-                  Đăng xuất tất cả thiết bị khác
-                </Text>
-              </Pressable>
+              <View style={styles.headerButtonsCol}>
+                <Pressable
+                  onPress={handleLogoutAllOther}
+                  style={[styles.logoutAllBtn, { backgroundColor: `${colors.danger}15` }]}
+                >
+                  <LogOut size={16} color={colors.danger} />
+                  <Text style={[styles.logoutAllText, { color: colors.danger }]}>
+                    Đăng xuất tất cả thiết bị khác
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={handleLogoutAllEverywhere}
+                  style={[styles.logoutAllBtn, { backgroundColor: `${colors.danger}20` }]}
+                >
+                  <Trash2 size={16} color={colors.danger} />
+                  <Text style={[styles.logoutAllText, { color: colors.danger }]}>
+                    Đăng xuất tất cả thiết bị (kể cả hiện tại)
+                  </Text>
+                </Pressable>
+              </View>
             ) : undefined
           }
           renderItem={({ item }) => (
@@ -243,6 +277,10 @@ const styles = StyleSheet.create({
   listContent: {
     padding: Spacing.md,
     gap: Spacing.md,
+  },
+  headerButtonsCol: {
+    gap: Spacing.xs,
+    marginBottom: Spacing.sm,
   },
   logoutAllBtn: {
     flexDirection: 'row',

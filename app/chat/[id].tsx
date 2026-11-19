@@ -93,7 +93,7 @@ export default function ChatRoomScreen() {
 
   // Auto mark read for incoming messages
   useEffect(() => {
-    if (messages.length > 0 && currentUserId) {
+    if (messages.length > 0 && currentUserId && isNearBottomRef.current) {
       const lastMsg = messages[messages.length - 1];
       if (lastMsg.senderId.toLowerCase() !== currentUserId.toLowerCase()) {
         void markRead(lastMsg.id);
@@ -114,6 +114,13 @@ export default function ChatRoomScreen() {
   const scrollToBottom = () => {
     flatListRef.current?.scrollToEnd({ animated: true });
     setShowScrollBottomPill(false);
+    isNearBottomRef.current = true;
+    if (messages.length > 0 && currentUserId) {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg.senderId.toLowerCase() !== currentUserId.toLowerCase()) {
+        void markRead(lastMsg.id);
+      }
+    }
   };
 
   // Start Call Handler
@@ -147,12 +154,19 @@ export default function ChatRoomScreen() {
   };
 
   // Send Media Message
-  const handleSendMedia = async (files: UploadableFile[], content?: string) => {
+  const handleSendMedia = async (
+    files: UploadableFile[],
+    content?: string,
+    mentionedUserIds?: string[],
+    mentionAll?: boolean
+  ) => {
     if (!id) return;
     await chatService.sendMediaMessage(id, files, {
       content,
       replyToMessageId: replyToMessage?.id,
       clientMessageId: `media_${Date.now()}`,
+      mentionedUserIds,
+      mentionAll,
     });
     setReplyToMessage(null);
     setTimeout(scrollToBottom, 100);
@@ -182,9 +196,9 @@ export default function ChatRoomScreen() {
   };
 
   // Vote Poll Handler
-  const handleVotePoll = async (pollId: string, optionId: string) => {
+  const handleVotePoll = async (pollId: string, optionIds: string[]) => {
     if (!id) return;
-    await chatService.votePoll(id, pollId, { optionIds: [optionId] });
+    await chatService.votePoll(id, pollId, { optionIds });
   };
 
   // Close Poll Handler

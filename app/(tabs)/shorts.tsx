@@ -5,6 +5,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { EmptyView, ErrorView, LoadingView } from '@/components/common/StateViews';
 import { CommentSheet } from '@/features/feed/CommentSheet';
 import { ShortVideoItem } from '@/features/shorts/ShortVideoItem';
@@ -15,6 +16,7 @@ import type { FeedPostDto } from '@/types';
 export default function ShortsScreen() {
   const { height } = useWindowDimensions();
   const { colors } = useTheme();
+  const isFocused = useIsFocused();
 
   const {
     videos,
@@ -93,7 +95,7 @@ export default function ShortsScreen() {
         renderItem={({ item, index }) => (
           <ShortVideoItem
             post={item}
-            isActive={index === activeIndex}
+            isActive={isFocused && index === activeIndex}
             isMuted={isMuted}
             height={height}
             onToggleMute={handleToggleMute}

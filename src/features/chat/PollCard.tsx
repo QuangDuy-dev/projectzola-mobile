@@ -9,12 +9,16 @@ import { BarChart2, Check, Lock } from 'lucide-react-native';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
 import type { ChatPollDto } from '@/types';
-import { calculatePollPercentages } from '@/utils/chatReducers';
+import {
+  calculatePollPercentages,
+  togglePollMultipleChoice,
+  togglePollSingleChoice,
+} from '@/utils/chatReducers';
 
 export interface PollCardProps {
   poll: ChatPollDto;
   currentUserId?: string;
-  onVote: (optionId: string) => void;
+  onVote: (optionIds: string[]) => void;
   onClose?: (pollId: string) => void;
 }
 
@@ -31,6 +35,30 @@ export function PollCard({
 
   const totalVotes = poll.options.reduce((sum, o) => sum + (o.voteCount || 0), 0);
   const isCreator = currentUserId && poll.createdById?.toLowerCase() === currentUserId.toLowerCase();
+
+  const handleOptionPress = (optionId: string) => {
+    if (poll.isClosed) return;
+
+    const currentVotedIds = poll.options
+      .filter(
+        (o) =>
+          Boolean(
+            currentUserId &&
+              o.voterIds?.some((uid) => uid.toLowerCase() === currentUserId.toLowerCase())
+          ) || Boolean(o.votedByCurrentUser)
+      )
+      .map((o) => o.id);
+
+    let nextSelectedIds: string[];
+    if (poll.allowMultipleChoices) {
+      nextSelectedIds = togglePollMultipleChoice(currentVotedIds, optionId);
+    } else {
+      const singleCurrent = currentVotedIds[0] ?? null;
+      nextSelectedIds = togglePollSingleChoice(singleCurrent, optionId);
+    }
+
+    onVote(nextSelectedIds);
+  };
 
   return (
     <View
@@ -82,7 +110,7 @@ export function PollCard({
             <Pressable
               key={opt.id}
               disabled={poll.isClosed}
-              onPress={() => onVote(opt.id)}
+              onPress={() => handleOptionPress(opt.id)}
               style={({ pressed }) => [
                 styles.optionItem,
                 {

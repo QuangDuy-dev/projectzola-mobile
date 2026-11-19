@@ -34,7 +34,7 @@ export function VoiceMessageBubble({
   const [currentPositionSec, setCurrentPositionSec] = useState(0);
 
   const soundRef = useRef<Audio.Sound | null>(null);
-  const bars = parseWaveformJson(waveformJson, 36);
+  const bars = parseWaveformJson(waveformJson, 48);
 
   useEffect(() => {
     const unregister = audioPlayerManager.registerStopListener(() => {

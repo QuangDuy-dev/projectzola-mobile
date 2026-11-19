@@ -40,7 +40,12 @@ export interface ChatInputBarProps {
   replyToMessage?: MessageDto | null;
   onClearReply?: () => void;
   onSendText: (content: string, mentionedUserIds?: string[], mentionAll?: boolean) => Promise<void>;
-  onSendMedia: (files: UploadableFile[], content?: string) => Promise<void>;
+  onSendMedia: (
+    files: UploadableFile[],
+    content?: string,
+    mentionedUserIds?: string[],
+    mentionAll?: boolean
+  ) => Promise<void>;
   onSendVoice: (file: UploadableFile, durationSeconds: number, waveformJson: string) => Promise<void>;
   onOpenCreatePoll?: () => void;
   notifyTyping?: () => void;
@@ -151,6 +156,33 @@ export function ChatInputBar({
     }
   };
 
+  const extractMentions = (rawText: string) => {
+    const mentionedIds: string[] = [];
+    let mentionAll = false;
+
+    if (isGroup && conversation?.members) {
+      if (rawText.includes('@Tất cả')) {
+        mentionAll = true;
+      }
+      for (const m of conversation.members) {
+        const rawName = m.nickname || m.displayName;
+        if (!rawName) continue;
+        const escapedName = rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pattern = new RegExp(`@${escapedName}(?:$|[\\s.,!?:;])`, 'i');
+        if (pattern.test(rawText)) {
+          if (!mentionedIds.includes(m.userId)) {
+            mentionedIds.push(m.userId);
+          }
+        }
+      }
+    }
+
+    return {
+      mentionedUserIds: mentionedIds.length > 0 ? mentionedIds : undefined,
+      mentionAll: mentionAll || undefined,
+    };
+  };
+
   const handleSend = async () => {
     if (isSending) return;
     const cleanText = text.trim();
@@ -161,28 +193,19 @@ export function ChatInputBar({
     stopTyping?.();
 
     try {
+      const { mentionedUserIds, mentionAll } = extractMentions(cleanText);
+
       if (selectedMedia.length > 0) {
-        await onSendMedia(selectedMedia, cleanText || undefined);
+        await onSendMedia(
+          selectedMedia,
+          cleanText || undefined,
+          mentionedUserIds,
+          mentionAll
+        );
         setSelectedMedia([]);
         setText('');
       } else {
-        // Extract mentioned users
-        const mentionedIds: string[] = [];
-        let mentionAll = false;
-
-        if (isGroup && conversation?.members) {
-          if (cleanText.includes('@Tất cả')) {
-            mentionAll = true;
-          }
-          for (const m of conversation.members) {
-            const pattern = new RegExp(`@${m.nickname || m.displayName}\\b`, 'i');
-            if (pattern.test(cleanText)) {
-              mentionedIds.push(m.userId);
-            }
-          }
-        }
-
-        await onSendText(cleanText, mentionedIds.length > 0 ? mentionedIds : undefined, mentionAll);
+        await onSendText(cleanText, mentionedUserIds, mentionAll);
         setText('');
       }
       onClearReply?.();

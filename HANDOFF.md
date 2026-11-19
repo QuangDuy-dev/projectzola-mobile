@@ -142,10 +142,10 @@ npx expo export --platform android
    - `src/features/call/CallContext.tsx`, `ActiveCallScreen.tsx`, `IncomingCallModal.tsx`.
 2. **Milestone 2**:
    - `app/(tabs)/messages.tsx`: Header Zalo `#0068FF`, search, `+` ActionSheet, realtime SignalR.
-   - `app/chat/[id].tsx`: Chat room 1-1 & nhóm, Call buttons, pinned messages banner, message deduplication/pagination.
+   - `app/chat/[id].tsx`: Chat room 1-1 & nhóm, Call buttons, pinned messages banner, message deduplication/pagination, auto mark read when near bottom, media captions with mentions.
    - `app/chat/group-settings/[id].tsx`: Đổi tên/avatar, quyền admin, link/mã mời, join requests, member management, transfer ownership, disband/leave group.
    - `app/chat/invite/[code].tsx`: Xem trước và gia nhập nhóm qua invite code.
-   - `src/features/chat/*`: `audioPlayerManager.ts`, `VoiceMessageBubble.tsx`, `VoiceRecorderBar.tsx`, `PollCard.tsx`, `CreatePollModal.tsx`, `CallLogCard.tsx`, `PinnedMessagesBanner.tsx`, `MentionSuggestions.tsx`, `MediaLightboxModal.tsx`, `MessageBubble.tsx`, `ChatInputBar.tsx`, `NewChatModal.tsx`, `CreateGroupModal.tsx`.
+   - `src/features/chat/*`: `audioPlayerManager.ts`, `VoiceMessageBubble.tsx` (chuẩn 48-bar waveform), `VoiceRecorderBar.tsx`, `PollCard.tsx` (hỗ trợ toggle unselect 1 lựa chọn và multi-choice toggle), `CreatePollModal.tsx`, `CallLogCard.tsx`, `PinnedMessagesBanner.tsx`, `MentionSuggestions.tsx`, `MediaLightboxModal.tsx` (hỗ trợ cả ảnh và video playback qua expo-video), `MessageBubble.tsx` (hỗ trợ đầy đủ ảnh, video, audio thoại, poll, call log và tệp đính kèm file/tài liệu), `ChatInputBar.tsx` (hỗ trợ mention an toàn cho cả tên có ký tự đặc biệt regex và media caption), `NewChatModal.tsx`, `CreateGroupModal.tsx`.
 3. **Milestone 3**:
    - `src/features/call/IncomingCallModal.tsx`: Rung theo nhịp cuộc gọi đến, hiển thị người gọi, loại thoại/video, chấp nhận/từ chối.
    - `src/features/call/ActiveCallScreen.tsx`: WebRTC `RTCView`, PiP, điều khiển Mic, Loa, Camera, timer, kết thúc cuộc gọi.
@@ -153,16 +153,18 @@ npx expo export --platform android
    - `app/(tabs)/contacts.tsx`: Danh bạ 2 sub-tabs Bạn bè/Online (`usePresence`) và Nhóm (`useConversations`).
    - `app/(tabs)/feed.tsx` & `app/post/[id].tsx`: Bảng tin mạng xã hội, pagination, pull-to-refresh, bình luận, tương tác.
    - `src/features/feed/*`: `PostCard.tsx`, `CreatePostModal.tsx`, `CommentSheet.tsx`.
-   - `app/(tabs)/shorts.tsx` & `src/features/shorts/ShortVideoItem.tsx`: Video ngắn dạng cuộn dọc `pagingEnabled`, single active video playback qua `expo-video`, prefetch tại `length - 2`.
+   - `app/(tabs)/shorts.tsx` & `src/features/shorts/ShortVideoItem.tsx`: Video ngắn dạng cuộn dọc `pagingEnabled`, single active video playback qua `expo-video`, prefetch tại `length - 2`, dừng ngay khi chuyển tab (`useIsFocused`).
    - `app/search.tsx`: Unified search kèm debounce và suggestions, các tab: Tất cả, Mọi người, Bài viết, Nhóm/Chat.
 5. **Milestone 5**:
    - `app/(tabs)/profile.tsx` & `app/profile/[id].tsx`: Xem & cập nhật thông tin cá nhân, avatar, đổi theme sáng/tối, server config, bài viết cá nhân, follow/unfollow.
    - `src/features/profile/EditProfileModal.tsx`: Modal chỉnh sửa hồ sơ.
    - `src/features/profile/ChangePasswordModal.tsx`: Modal đổi mật khẩu.
    - `app/notifications.tsx`: Màn hình danh sách thông báo, đánh dấu đọc từng cái / tất cả.
-   - `app/sessions.tsx`: Quản lý các thiết bị đang đăng nhập, thu hồi phiên đơn lẻ, đăng xuất tất cả thiết bị khác.
+   - `app/sessions.tsx`: Quản lý các thiết bị đang đăng nhập, thu hồi phiên đơn lẻ, đăng xuất tất cả thiết bị khác, đăng xuất tất cả thiết bị kể cả hiện tại (`logoutAll(false)`).
+6. **Unit Tests**:
+   - `src/__tests__/uiParity.test.ts`: Kiểm thử độc lập waveform 48 bars, poll single/multi toggle, mention regex escape cho tên phức tạp, formatters và permission rules.
 
 ### Verification Results
 1. `npx tsc --noEmit`: **PASSED** (0 errors).
-2. `npm test`: **PASSED** (13 test suites, 64 tests passed, 0 failures).
-3. `npx expo export --platform android`: **PASSED** (`Android Bundled 18167ms node_modules\expo-router\entry.js (3582 modules)`, `_expo/static/js/android/entry-36ac1f153d3a98d0754268453292ac14.hbc (6.2MB)`, Exported: `dist`).
+2. `npm test`: **PASSED** (14 test suites, 75 tests passed, 0 failures).
+3. `npx expo export --platform android`: **PASSED** (`Android Bundled 15261ms node_modules\expo-router\entry.js (3582 modules)`, `entry-195f0d598cd2b0f3d4ce43059e84922c.hbc (6.2MB)`, Exported: `dist`).

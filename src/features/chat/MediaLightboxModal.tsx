@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Modal,
   Pressable,
@@ -6,6 +6,7 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { X } from 'lucide-react-native';
 import { getMediaHeaders } from '@/utils/mediaUrl';
 
@@ -22,6 +23,32 @@ export function MediaLightboxModal({
 }: MediaLightboxModalProps) {
   if (!uri) return null;
 
+  const isVideo = Boolean(
+    uri && (/\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i.test(uri) || uri.includes('/video'))
+  );
+
+  const player = useVideoPlayer(
+    visible && isVideo && uri
+      ? {
+          uri,
+          headers: getMediaHeaders(uri),
+        }
+      : null,
+    (p) => {
+      p.loop = true;
+      p.play();
+    }
+  );
+
+  useEffect(() => {
+    if (!player) return;
+    if (visible && isVideo) {
+      player.play();
+    } else {
+      player.pause();
+    }
+  }, [player, visible, isVideo]);
+
   return (
     <Modal
       visible={visible}
@@ -34,20 +61,29 @@ export function MediaLightboxModal({
           onPress={onClose}
           style={styles.closeButton}
           hitSlop={12}
-          accessibilityLabel="Đóng ảnh"
+          accessibilityLabel="Đóng phương tiện"
         >
           <X size={26} color="#FFFFFF" />
         </Pressable>
 
-        <Image
-          source={{
-            uri,
-            headers: getMediaHeaders(uri),
-          }}
-          style={styles.fullImage}
-          contentFit="contain"
-          transition={200}
-        />
+        {isVideo && player ? (
+          <VideoView
+            player={player}
+            contentFit="contain"
+            style={styles.fullImage}
+            nativeControls
+          />
+        ) : (
+          <Image
+            source={{
+              uri,
+              headers: getMediaHeaders(uri),
+            }}
+            style={styles.fullImage}
+            contentFit="contain"
+            transition={200}
+          />
+        )}
       </View>
     </Modal>
   );
