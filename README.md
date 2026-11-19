@@ -41,7 +41,27 @@ Toàn bộ các tính năng cốt lõi và các lỗi frontend đã được t�
 
 ---
 
-## 🛠️ Yêu Cầu Môi Trường (Prerequisites)
+## ⚡ Các Phím Tắt Tự Động Hóa 1-Click (Batch Scripts)
+
+Tương tự như `deploy-ui.bat` bên thư mục Web App, thư mục `mobile-app` đã được tích hợp sẵn 2 file script `.bat` cực kỳ tiện lợi để bạn và đồng đội chỉ cần **nhấp đúp chuột (Double click)** là chạy ngay:
+
+### 1. `deploy-ui.bat` (Cập nhật giao diện & Đẩy code lên GitHub)
+* **Thao tác**: Nhấp đúp vào [deploy-ui.bat](file:///D:/Projectzola/client/mobile-app/deploy-ui.bat)
+* **Quy trình tự động**:
+  1. Tự động kiểm tra lỗi TypeScript (`npm run build`) và chạy toàn bộ Unit Tests (`npm test`).
+  2. Hỏi bạn có muốn đóng gói luôn file APK Release và cài vào điện thoại cắm cáp USB không.
+  3. Yêu cầu nhập ghi chú commit (hoặc bấm Enter để dùng mặc định).
+  4. Đẩy code lên GitHub repository (`origin main`).
+
+### 2. `build-apk.bat` (Đóng gói APK Release 1-Click)
+* **Thao tác**: Nhấp đúp vào [build-apk.bat](file:///D:/Projectzola/client/mobile-app/build-apk.bat)
+* **Quy trình tự động**:
+  1. Kiểm tra cú pháp TypeScript.
+  2. Tự động cấu hình `local.properties` cho Android SDK nếu máy bạn chưa tạo.
+  3. Chạy `gradlew assembleRelease` để tạo file `android/app/build/outputs/apk/release/app-release.apk`.
+  4. Tự động quét thiết bị qua `adb` và hỏi cài đặt trực tiếp vào điện thoại Android.
+
+---
 
 * **Node.js**: Phiên bản `>= 20.x` (khuyên dùng Node 22 LTS hoặc Node 24).
 * **NPM**: Đi kèm Node.
