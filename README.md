@@ -45,13 +45,17 @@ Toàn bộ các tính năng cốt lõi và các lỗi frontend đã được t�
 
 Tương tự như `deploy-ui.bat` bên thư mục Web App, thư mục `mobile-app` đã được tích hợp sẵn 2 file script `.bat` cực kỳ tiện lợi để bạn và đồng đội chỉ cần **nhấp đúp chuột (Double click)** là chạy ngay:
 
-### 1. `deploy-ui.bat` (Cập nhật giao diện & Đẩy code lên GitHub)
+### 1. `deploy-ui.bat` (Cập nhật giao diện & Đẩy code lên nhánh riêng để tạo Pull Request)
 * **Thao tác**: Nhấp đúp vào [deploy-ui.bat](file:///D:/Projectzola/client/mobile-app/deploy-ui.bat)
+* **Quy tắc bảo vệ nhánh `main`**:
+  * Nhánh `main` đã được thiết lập **GitHub Branch Protection** an toàn tuyệt đối: Người ngoài không thể push đè hoặc sửa đổi trực tiếp vào `main`.
+  * Chỉ duy nhất bạn (chủ sở hữu repo `QuangDuy-dev`) mới có quyền duyệt và gộp (merge) code vào `main`.
 * **Quy trình tự động**:
   1. Tự động kiểm tra lỗi TypeScript (`npm run build`) và chạy toàn bộ Unit Tests (`npm test`).
   2. Hỏi bạn có muốn đóng gói luôn file APK Release và cài vào điện thoại cắm cáp USB không.
-  3. Yêu cầu nhập ghi chú commit (hoặc bấm Enter để dùng mặc định).
-  4. Đẩy code lên GitHub repository (`origin main`).
+  3. **Tự động tách nhánh an toàn**: Nếu đang ở `main`, script sẽ yêu cầu nhập tên nhánh (ví dụ: `dev-an`, `feature-login`, hoặc Enter để tự tạo `feature/ui-<thời-gian>`) và chuyển sang nhánh mới.
+  4. Nhập ghi chú commit và đẩy code lên nhánh riêng trên GitHub.
+  5. Tự động cung cấp đường link và hỏi mở trình duyệt để tạo ngay **Pull Request (PR)** gửi cho Duy kiểm duyệt!
 
 ### 2. `build-apk.bat` (Đóng gói APK Release 1-Click)
 * **Thao tác**: Nhấp đúp vào [build-apk.bat](file:///D:/Projectzola/client/mobile-app/build-apk.bat)
