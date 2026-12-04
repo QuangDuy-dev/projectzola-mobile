@@ -45,7 +45,7 @@ export default function LoginScreen() {
     }
 
     try {
-      await login({ username: cleanUser, password });
+      await login({ username: cleanUser, identifier: cleanUser, password });
       // useAuth automatically navigates to /(tabs)/messages on success
     } catch (err: unknown) {
       const errObj = err as Error & { errors?: string[] };
@@ -130,6 +130,7 @@ export default function LoginScreen() {
               }}
               placeholder="Nhập tên đăng nhập hoặc email"
               placeholderTextColor={colors.placeholder}
+              keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               style={[styles.textInput, { color: colors.text }]}

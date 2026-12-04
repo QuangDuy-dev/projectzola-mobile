@@ -3,6 +3,7 @@ import type {
   AddGroupMembersRequest,
   ApiResponse,
   AuthResponse,
+  AutoReplySettings,
   ChangePasswordRequest,
   ChatPollDto,
   CommentDto,
@@ -15,6 +16,8 @@ import type {
   EditMessageRequest,
   FeedPostDto,
   ForgotPasswordResetRequest,
+  FriendDto,
+  FriendRequestDto,
   GroupEventDto,
   GroupInvitePreviewDto,
   GroupJoinRequestDto,
@@ -95,7 +98,12 @@ export const authService = {
     return res.data.data!;
   },
 
-  async login(data: { username: string; password: string }): Promise<AuthResponse> {
+  async login(data: {
+    username?: string;
+    identifier?: string;
+    email?: string;
+    password: string;
+  }): Promise<AuthResponse> {
     const res = await apiClient.post<ApiResponse<AuthResponse>>('/api/auth/login', data, {
       withCredentials: true,
     });
@@ -768,6 +776,82 @@ export const searchService = {
 export const callService = {
   async getIceServers(): Promise<IceServersApiResponse> {
     const res = await apiClient.get<ApiResponse<IceServersApiResponse>>('/api/calls/ice-servers');
+    return res.data.data!;
+  },
+};
+
+// ==========================================
+// 11. FRIENDS SERVICE
+// ==========================================
+export const friendsService = {
+  async sendRequest(targetUserId: string): Promise<FriendRequestDto | undefined> {
+    const res = await apiClient.post<ApiResponse<FriendRequestDto>>(
+      `/api/friends/request/${targetUserId}`
+    );
+    return res.data.data;
+  },
+
+  async acceptRequest(friendshipId: string): Promise<FriendRequestDto | undefined> {
+    const res = await apiClient.post<ApiResponse<FriendRequestDto>>(
+      `/api/friends/requests/${friendshipId}/accept`
+    );
+    return res.data.data;
+  },
+
+  async rejectRequest(friendshipId: string): Promise<void> {
+    await apiClient.post(`/api/friends/requests/${friendshipId}/reject`);
+  },
+
+  async cancelRequest(targetUserId: string): Promise<void> {
+    await apiClient.delete(`/api/friends/request/${targetUserId}`);
+  },
+
+  async unfriend(friendUserId: string): Promise<void> {
+    await apiClient.delete(`/api/friends/${friendUserId}`);
+  },
+
+  async getFriends(params?: {
+    userId?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<PagedResult<FriendDto>> {
+    const res = await apiClient.get<ApiResponse<PagedResult<FriendDto>>>('/api/friends', {
+      params,
+    });
+    return res.data.data!;
+  },
+
+  async getIncomingRequests(pagination?: PaginationParams): Promise<PagedResult<FriendRequestDto>> {
+    const res = await apiClient.get<ApiResponse<PagedResult<FriendRequestDto>>>(
+      '/api/friends/requests/incoming',
+      { params: pagination }
+    );
+    return res.data.data!;
+  },
+
+  async getOutgoingRequests(pagination?: PaginationParams): Promise<PagedResult<FriendRequestDto>> {
+    const res = await apiClient.get<ApiResponse<PagedResult<FriendRequestDto>>>(
+      '/api/friends/requests/outgoing',
+      { params: pagination }
+    );
+    return res.data.data!;
+  },
+};
+
+// ==========================================
+// 12. AUTO-REPLY SERVICE
+// ==========================================
+export const autoReplyService = {
+  async getSettings(): Promise<AutoReplySettings> {
+    const res = await apiClient.get<ApiResponse<AutoReplySettings>>('/api/users/me/auto-reply');
+    return res.data.data!;
+  },
+
+  async updateSettings(data: AutoReplySettings): Promise<AutoReplySettings> {
+    const res = await apiClient.put<ApiResponse<AutoReplySettings>>(
+      '/api/users/me/auto-reply',
+      data
+    );
     return res.data.data!;
   },
 };

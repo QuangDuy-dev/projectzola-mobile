@@ -13,6 +13,7 @@ import {
 import { useRouter } from 'expo-router';
 import {
   Bell,
+  Bot,
   MessageSquarePlus,
   Plus,
   Search,
@@ -24,6 +25,7 @@ import { EmptyView, ErrorView, LoadingView } from '@/components/common/StateView
 import { ConversationRow } from '@/components/reference/ConversationRow';
 import { CreateGroupModal } from '@/features/chat/CreateGroupModal';
 import { NewChatModal } from '@/features/chat/NewChatModal';
+import { AutoReplySettingsModal } from '@/features/profile/AutoReplySettingsModal';
 import { useConversations } from '@/hooks/useChat';
 import { useNotifications } from '@/hooks/useNotifications';
 import { usePresence } from '@/hooks/usePresence';
@@ -46,6 +48,7 @@ export default function MessagesScreen() {
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
   const [showInviteCodeModal, setShowInviteCodeModal] = useState(false);
+  const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
   const [inviteCodeInput, setInviteCodeInput] = useState('');
 
   const currentUserId = useAuthStore((s) => s.user?.id);
@@ -84,10 +87,11 @@ export default function MessagesScreen() {
     const timestamp = item.lastMessage?.createdAt
       ? formatRelativeTime(item.lastMessage.createdAt)
       : null;
+    const isGroup = item.type === 'Group';
+    const isFriendDirect = !isGroup && Boolean(item.isFriend);
+    const isStranger = !isGroup && !isFriendDirect;
     const isConvOnline =
-      item.type !== 'Group' && otherMember
-        ? isOnline(otherMember.userId)
-        : false;
+      isFriendDirect && otherMember ? isOnline(otherMember.userId) : false;
     const isMuted = Boolean(item.mutedUntil && new Date(item.mutedUntil) > new Date());
 
     return (
@@ -99,7 +103,9 @@ export default function MessagesScreen() {
         timestamp={timestamp}
         unreadCount={item.unreadCount ?? 0}
         isOnline={isConvOnline}
-        isGroup={item.type === 'Group'}
+        showOnlineDot={isFriendDirect}
+        isStranger={isStranger}
+        isGroup={isGroup}
         isMuted={isMuted}
         isPinned={Boolean(item.pinnedCount && item.pinnedCount > 0)}
         onPress={(id) => router.push(`/chat/${id}`)}
@@ -244,6 +250,19 @@ export default function MessagesScreen() {
                 Tham gia nhóm bằng mã mời
               </Text>
             </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setShowPlusMenu(false);
+                setShowAutoReplyModal(true);
+              }}
+              style={styles.actionSheetItem}
+            >
+              <Bot size={20} color={colors.primary} />
+              <Text style={[styles.actionSheetText, { color: colors.text }]}>
+                Tin nhắn tự động
+              </Text>
+            </Pressable>
           </View>
         </Pressable>
       </Modal>
@@ -260,6 +279,12 @@ export default function MessagesScreen() {
         visible={showCreateGroupModal}
         onClose={() => setShowCreateGroupModal(false)}
         onSelectConversation={(convId) => router.push(`/chat/${convId}`)}
+      />
+
+      {/* Auto Reply Settings Modal */}
+      <AutoReplySettingsModal
+        visible={showAutoReplyModal}
+        onClose={() => setShowAutoReplyModal(false)}
       />
 
       {/* Join By Invite Code Modal */}
