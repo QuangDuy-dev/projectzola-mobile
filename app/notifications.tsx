@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -7,17 +9,22 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
   Bell,
+  Check,
   CheckCheck,
   Heart,
   MessageCircle,
+  UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react-native';
 import { EmptyView, ErrorView, LoadingView } from '@/components/common/StateViews';
 import { useNotifications } from '@/hooks/useNotifications';
+import { friendsService } from '@/services/api/services';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
 import type { NotificationDto } from '@/types';
@@ -25,6 +32,7 @@ import { formatRelativeTime } from '@/utils/formatters';
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
 
   const {
@@ -37,14 +45,67 @@ export default function NotificationsScreen() {
     markAllAsRead,
   } = useNotifications();
 
+  const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
+  const [handledRequests, setHandledRequests] = useState<
+    Record<string, 'accepted' | 'rejected'>
+  >({});
+
+  const isFriendRequestReceived = (type?: string) =>
+    (type || '').toLowerCase() === 'friendrequestreceived';
+
+  const isFriendRequestAccepted = (type?: string) =>
+    (type || '').toLowerCase() === 'friendrequestaccepted';
+
+  const handleFriendRequestAction = async (
+    item: NotificationDto,
+    action: 'accept' | 'reject'
+  ) => {
+    const friendshipId = item.relatedEntityId;
+    if (!friendshipId || pendingIds[item.id]) return;
+
+    setPendingIds((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      if (action === 'accept') {
+        await friendsService.acceptRequest(friendshipId);
+      } else {
+        await friendsService.rejectRequest(friendshipId);
+      }
+      setHandledRequests((prev) => ({
+        ...prev,
+        [item.id]: action === 'accept' ? 'accepted' : 'rejected',
+      }));
+      if (!item.isRead) {
+        void markAsRead(item.id);
+      }
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['friends'] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['presence', 'online-friends'] });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Không thể xử lý lời mời kết bạn. Lời mời có thể đã được xử lý trước đó.';
+      Alert.alert('Thông báo', msg);
+    } finally {
+      setPendingIds((prev) => ({ ...prev, [item.id]: false }));
+    }
+  };
+
   const handleNotificationPress = async (item: NotificationDto) => {
     if (!item.isRead) {
       void markAsRead(item.id);
     }
 
+    if (isFriendRequestReceived(item.type)) {
+      return;
+    }
+
     if (item.relatedEntityId) {
       const typeLower = (item.type || '').toLowerCase();
-      if (typeLower.includes('post') || typeLower.includes('like') || typeLower.includes('comment')) {
+      if (isFriendRequestAccepted(item.type)) {
+        router.push(`/profile/${item.relatedEntityId}`);
+      } else if (typeLower.includes('post') || typeLower.includes('like') || typeLower.includes('comment')) {
         router.push(`/post/${item.relatedEntityId}`);
       } else if (typeLower.includes('follow') || typeLower.includes('user')) {
         router.push(`/profile/${item.relatedEntityId}`);
@@ -55,6 +116,12 @@ export default function NotificationsScreen() {
   };
 
   const renderIcon = (type: string) => {
+    if (isFriendRequestAccepted(type)) {
+      return <UserCheck size={20} color={colors.success} />;
+    }
+    if (isFriendRequestReceived(type)) {
+      return <UserPlus size={20} color={colors.primary} />;
+    }
     const t = (type || '').toLowerCase();
     if (t.includes('like')) {
       return <Heart size={20} color="#EF4444" fill="#EF4444" />;
@@ -126,56 +193,123 @@ export default function NotificationsScreen() {
               tintColor={colors.primary}
             />
           }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => handleNotificationPress(item)}
-              style={({ pressed }) => [
-                styles.itemRow,
-                {
-                  backgroundColor: item.isRead
-                    ? pressed
-                      ? colors.pressed
-                      : colors.surface
-                    : isDark
-                      ? `${colors.primaryDark}25`
-                      : '#EDF5FF',
-                  borderBottomColor: colors.divider,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.iconCircle,
+          renderItem={({ item }) => {
+            const isFriendReq =
+              isFriendRequestReceived(item.type) && Boolean(item.relatedEntityId);
+            const handledState = handledRequests[item.id];
+            const isBusy = Boolean(pendingIds[item.id]);
+
+            return (
+              <Pressable
+                onPress={() => handleNotificationPress(item)}
+                style={({ pressed }) => [
+                  styles.itemRow,
                   {
                     backgroundColor: item.isRead
-                      ? colors.surfaceSecondary
-                      : colors.primaryLight,
+                      ? pressed
+                        ? colors.pressed
+                        : colors.surface
+                      : isDark
+                        ? `${colors.primaryDark}25`
+                        : '#EDF5FF',
+                    borderBottomColor: colors.divider,
                   },
                 ]}
               >
-                {renderIcon(item.type)}
-              </View>
-
-              <View style={styles.textCol}>
-                <Text
+                <View
                   style={[
-                    styles.itemTitle,
-                    { color: colors.text, fontWeight: item.isRead ? '600' : '700' },
+                    styles.iconCircle,
+                    {
+                      backgroundColor: item.isRead
+                        ? colors.surfaceSecondary
+                        : colors.primaryLight,
+                    },
                   ]}
                 >
-                  {item.title}
-                </Text>
-                <Text style={[styles.itemContent, { color: colors.textSecondary }]}>
-                  {item.content}
-                </Text>
-                <Text style={[styles.itemTime, { color: colors.muted }]}>
-                  {formatRelativeTime(item.createdAt)}
-                </Text>
-              </View>
+                  {renderIcon(item.type)}
+                </View>
 
-              {!item.isRead ? <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} /> : null}
-            </Pressable>
-          )}
+                <View style={styles.textCol}>
+                  <Text
+                    style={[
+                      styles.itemTitle,
+                      { color: colors.text, fontWeight: item.isRead ? '600' : '700' },
+                    ]}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.itemContent, { color: colors.textSecondary }]}>
+                    {item.content}
+                  </Text>
+                  <Text style={[styles.itemTime, { color: colors.muted }]}>
+                    {formatRelativeTime(item.createdAt)}
+                  </Text>
+
+                  {isFriendReq ? (
+                    handledState ? (
+                      <Text
+                        style={[
+                          styles.handledText,
+                          {
+                            color:
+                              handledState === 'accepted' ? colors.success : colors.muted,
+                          },
+                        ]}
+                      >
+                        {handledState === 'accepted'
+                          ? 'Đã chấp nhận lời mời kết bạn'
+                          : 'Đã từ chối lời mời kết bạn'}
+                      </Text>
+                    ) : (
+                      <View style={styles.friendActionsRow}>
+                        <Pressable
+                          onPress={() => void handleFriendRequestAction(item, 'accept')}
+                          disabled={isBusy}
+                          style={[
+                            styles.friendAcceptBtn,
+                            { backgroundColor: colors.primary, opacity: isBusy ? 0.7 : 1 },
+                          ]}
+                        >
+                          {isBusy ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Check size={14} color="#FFFFFF" />
+                              <Text style={styles.friendAcceptText}>Chấp nhận</Text>
+                            </>
+                          )}
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => void handleFriendRequestAction(item, 'reject')}
+                          disabled={isBusy}
+                          style={[
+                            styles.friendRejectBtn,
+                            {
+                              backgroundColor: colors.surfaceSecondary,
+                              borderColor: colors.border,
+                              opacity: isBusy ? 0.7 : 1,
+                            },
+                          ]}
+                        >
+                          <X size={14} color={colors.textSecondary} />
+                          <Text
+                            style={[styles.friendRejectText, { color: colors.textSecondary }]}
+                          >
+                            Từ chối
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )
+                  ) : null}
+                </View>
+
+                {!item.isRead ? (
+                  <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
+                ) : null}
+              </Pressable>
+            );
+          }}
         />
       )}
     </View>
@@ -253,5 +387,44 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  friendActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  friendAcceptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.md,
+    height: 32,
+    borderRadius: Radius.full,
+  },
+  friendAcceptText: {
+    color: '#FFFFFF',
+    ...Typography.xs,
+    fontWeight: '700',
+  },
+  friendRejectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.md,
+    height: 32,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  friendRejectText: {
+    ...Typography.xs,
+    fontWeight: '600',
+  },
+  handledText: {
+    ...Typography.xs,
+    fontWeight: '600',
+    marginTop: Spacing.xs,
   },
 });

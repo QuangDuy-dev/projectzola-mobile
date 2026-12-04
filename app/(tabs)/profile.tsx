@@ -11,6 +11,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import {
+  Bot,
   Camera,
   ChevronRight,
   Edit,
@@ -25,10 +26,11 @@ import {
 } from 'lucide-react-native';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { ServerConfigModal } from '@/features/auth/ServerConfigModal';
+import { AutoReplySettingsModal } from '@/features/profile/AutoReplySettingsModal';
 import { ChangePasswordModal } from '@/features/profile/ChangePasswordModal';
 import { EditProfileModal } from '@/features/profile/EditProfileModal';
 import { useAuth } from '@/hooks/useAuth';
-import { userService } from '@/services/api/services';
+import { friendsService, userService } from '@/services/api/services';
 import { useAuthStore } from '@/stores/authStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
@@ -41,15 +43,21 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const updateUser = useAuthStore((s) => s.updateUser);
 
+  const [friendCount, setFriendCount] = useState(0);
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
 
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [showServerModal, setShowServerModal] = useState(false);
+  const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
 
   useEffect(() => {
     if (user?.id) {
+      friendsService
+        .getFriends({ userId: user.id, page: 1, pageSize: 1 })
+        .then((res) => setFriendCount(res.totalCount || 0))
+        .catch(() => undefined);
       userService
         .getFollowers(user.id)
         .then((res) => setFollowerCount(res.totalCount || 0))
@@ -140,8 +148,16 @@ export default function ProfileScreen() {
             </Text>
           ) : null}
 
-          {/* Followers & Following Stats */}
+          {/* Friends, Followers & Following Stats */}
           <View style={styles.statsRow}>
+            <Pressable
+              onPress={() => router.push('/(tabs)/contacts')}
+              style={styles.statBox}
+            >
+              <Text style={[styles.statNum, { color: colors.text }]}>{friendCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.muted }]}>Bạn bè</Text>
+            </Pressable>
+            <View style={[styles.statDivider, { backgroundColor: colors.divider }]} />
             <View style={styles.statBox}>
               <Text style={[styles.statNum, { color: colors.text }]}>{followerCount}</Text>
               <Text style={[styles.statLabel, { color: colors.muted }]}>Người theo dõi</Text>
@@ -202,6 +218,15 @@ export default function ProfileScreen() {
             <ChevronRight size={18} color={colors.muted} />
           </Pressable>
 
+          {/* Auto Reply Settings */}
+          <Pressable onPress={() => setShowAutoReplyModal(true)} style={styles.settingRow}>
+            <View style={styles.settingLeft}>
+              <Bot size={20} color={colors.primary} />
+              <Text style={[styles.settingLabel, { color: colors.text }]}>Tin nhắn tự động</Text>
+            </View>
+            <ChevronRight size={18} color={colors.muted} />
+          </Pressable>
+
           {/* Active Sessions */}
           <Pressable onPress={() => router.push('/sessions')} style={styles.settingRow}>
             <View style={styles.settingLeft}>
@@ -238,6 +263,12 @@ export default function ProfileScreen() {
       <ServerConfigModal
         visible={showServerModal}
         onClose={() => setShowServerModal(false)}
+      />
+
+      {/* Auto Reply Settings Modal */}
+      <AutoReplySettingsModal
+        visible={showAutoReplyModal}
+        onClose={() => setShowAutoReplyModal(false)}
       />
     </View>
   );

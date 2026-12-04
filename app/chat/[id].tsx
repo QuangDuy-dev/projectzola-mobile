@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -9,12 +10,16 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowDown,
   ArrowLeft,
+  Clock,
   Info,
   Phone,
+  ShieldAlert,
+  UserPlus,
   Video,
 } from 'lucide-react-native';
 import { EmptyView, ErrorView, LoadingView } from '@/components/common/StateViews';
@@ -35,12 +40,21 @@ import { chatService } from '@/services/api/services';
 import { useAuthStore } from '@/stores/authStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
-import type { CallType, CreatePollRequest, MessageDto, UploadableFile } from '@/types';
+import type {
+  CallType,
+  ConversationDto,
+  CreatePollRequest,
+  MessageDto,
+  PagedResult,
+  UploadableFile,
+} from '@/types';
+import { getFriendButtonLabel, performFriendAction } from '@/utils/friendHelpers';
 import { resolveMediaUrl } from '@/utils/mediaUrl';
 
 export default function ChatRoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
   const currentUserId = useAuthStore((s) => s.user?.id);
   const { isOnline } = usePresence();
@@ -72,15 +86,19 @@ export default function ChatRoomScreen() {
   const [showCreatePoll, setShowCreatePoll] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
   const [showScrollBottomPill, setShowScrollBottomPill] = useState(false);
+  const [isFriendActionPending, setIsFriendActionPending] = useState(false);
 
   const flatListRef = useRef<FlatList<MessageDto>>(null);
   const isNearBottomRef = useRef(true);
 
   const isGroup = conversation?.type === 'Group';
+  const isDirect = Boolean(conversation && !isGroup);
+  const isFriend = Boolean(conversation?.isFriend);
+  const isStranger = isDirect && !isFriend;
   const otherMember =
     conversation?.members?.find((m) => m.userId.toLowerCase() !== currentUserId?.toLowerCase()) ||
     conversation?.members?.[0];
-  const isOtherOnline = otherMember ? isOnline(otherMember.userId) : false;
+  const isOtherOnline = isDirect && isFriend && otherMember ? isOnline(otherMember.userId) : false;
 
   const convTitle =
     conversation?.name ||
@@ -213,6 +231,59 @@ export default function ChatRoomScreen() {
     await chatService.toggleReaction(id, messageId, { emoji: reactionType });
   };
 
+  const handleStrangerFriendAction = async () => {
+    if (!id || !conversation || !otherMember || isFriendActionPending) return;
+    setIsFriendActionPending(true);
+    try {
+      const next = await performFriendAction({
+        targetUserId: otherMember.userId,
+        currentStatus: conversation.friendshipStatus ?? 'None',
+        friendRequestId: conversation.friendRequestId,
+      });
+
+      queryClient.setQueryData<ConversationDto | undefined>(['conversation', id], (old) =>
+        old
+          ? {
+              ...old,
+              isFriend: next.isFriend,
+              friendshipStatus: next.friendshipStatus,
+              friendRequestId: next.friendRequestId,
+            }
+          : old
+      );
+
+      queryClient.setQueryData<PagedResult<ConversationDto> | undefined>(
+        ['conversations'],
+        (old) => {
+          if (!old?.items) return old;
+          return {
+            ...old,
+            items: old.items.map((c) =>
+              c.id.toLowerCase() === id.toLowerCase()
+                ? {
+                    ...c,
+                    isFriend: next.isFriend,
+                    friendshipStatus: next.friendshipStatus,
+                    friendRequestId: next.friendRequestId,
+                  }
+                : c
+            ),
+          };
+        }
+      );
+
+      queryClient.invalidateQueries({ queryKey: ['friends'] });
+      queryClient.invalidateQueries({ queryKey: ['presence', 'online-friends'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['conversation', id] });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật trạng thái kết bạn.';
+      Alert.alert('Lỗi', msg);
+    } finally {
+      setIsFriendActionPending(false);
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -249,7 +320,7 @@ export default function ChatRoomScreen() {
             name={convTitle}
             size={40}
             isOnline={isOtherOnline}
-            showOnlineDot={!isGroup}
+            showOnlineDot={!isGroup && isFriend}
             isGroup={isGroup}
           />
 
@@ -257,13 +328,17 @@ export default function ChatRoomScreen() {
             <Text style={styles.headerTitle} numberOfLines={1}>
               {convTitle}
             </Text>
-            <Text style={styles.headerSubtitle}>
-              {isGroup
-                ? `${conversation?.members?.length ?? 0} thành viên`
-                : isOtherOnline
-                  ? 'Đang hoạt động'
-                  : 'Không hoạt động'}
-            </Text>
+            {isGroup ? (
+              <Text style={styles.headerSubtitle}>
+                {`${conversation?.members?.length ?? 0} thành viên`}
+              </Text>
+            ) : isFriend ? (
+              <Text style={styles.headerSubtitle}>
+                {isOtherOnline ? 'Đang hoạt động' : 'Không hoạt động'}
+              </Text>
+            ) : isStranger ? (
+              <Text style={styles.headerSubtitle}>Người lạ</Text>
+            ) : null}
           </View>
         </Pressable>
 
@@ -299,6 +374,67 @@ export default function ChatRoomScreen() {
           </Pressable>
         </View>
       </View>
+
+      {/* Stranger Warning Banner (1-1 non-friend chat) */}
+      {isStranger && otherMember ? (
+        <View
+          style={[
+            styles.strangerBanner,
+            {
+              backgroundColor: isDark ? `${colors.warning}20` : '#FFFBEB',
+              borderBottomColor: `${colors.warning}45`,
+            },
+          ]}
+        >
+          <View style={styles.strangerBannerLeft}>
+            <ShieldAlert size={18} color={colors.warning} />
+            <Text style={[styles.strangerBannerText, { color: colors.text }]}>
+              Người lạ — Hai bạn chưa kết bạn. Hãy cẩn trọng khi chia sẻ thông tin cá nhân.
+            </Text>
+          </View>
+
+          {(() => {
+            const fStatus = conversation?.friendshipStatus ?? 'None';
+            const isPendingSent = fStatus === 'PendingSent';
+            const isPendingReceived = fStatus === 'PendingReceived';
+            const btnBg = isPendingSent
+              ? colors.surface
+              : isPendingReceived
+                ? colors.success
+                : colors.primary;
+            const btnTextColor = isPendingSent ? colors.textSecondary : '#FFFFFF';
+            return (
+              <Pressable
+                onPress={() => void handleStrangerFriendAction()}
+                disabled={isFriendActionPending}
+                style={[
+                  styles.strangerFriendBtn,
+                  {
+                    backgroundColor: btnBg,
+                    borderColor: colors.border,
+                    borderWidth: isPendingSent ? 1 : 0,
+                  },
+                ]}
+              >
+                {isFriendActionPending ? (
+                  <ActivityIndicator size="small" color={btnTextColor} />
+                ) : (
+                  <>
+                    {isPendingSent ? (
+                      <Clock size={13} color={colors.muted} />
+                    ) : (
+                      <UserPlus size={13} color="#FFFFFF" />
+                    )}
+                    <Text style={[styles.strangerFriendBtnText, { color: btnTextColor }]}>
+                      {getFriendButtonLabel(fStatus)}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            );
+          })()}
+        </View>
+      ) : null}
 
       {/* Pinned Messages Banner */}
       <PinnedMessagesBanner
@@ -521,6 +657,40 @@ const styles = StyleSheet.create({
   },
   scrollBottomText: {
     color: '#FFFFFF',
+    ...Typography.xs,
+    fontWeight: '700',
+  },
+  strangerBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+  },
+  strangerBannerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  strangerBannerText: {
+    flex: 1,
+    ...Typography.xs,
+    fontWeight: '500',
+    lineHeight: 16,
+  },
+  strangerFriendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.md,
+    height: 32,
+    borderRadius: Radius.full,
+  },
+  strangerFriendBtnText: {
     ...Typography.xs,
     fontWeight: '700',
   },

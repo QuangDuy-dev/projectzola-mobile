@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import {
+  Bot,
   Check,
   CheckCheck,
   Copy,
@@ -184,6 +185,25 @@ export function MessageBubble({
             },
           ]}
         >
+          {/* Auto-Reply Badge */}
+          {!message.isDeleted && message.isAutoReply ? (
+            <View
+              style={[
+                styles.autoReplyBadge,
+                {
+                  backgroundColor: isSentByMe
+                    ? `${colors.primaryDark}14`
+                    : colors.surfaceSecondary,
+                },
+              ]}
+            >
+              <Bot size={11} color={colors.primary} />
+              <Text style={[styles.autoReplyBadgeText, { color: colors.primary }]}>
+                Tin nhắn tự động
+              </Text>
+            </View>
+          ) : null}
+
           {/* Deleted State */}
           {message.isDeleted ? (
             <Text style={[styles.deletedText, { color: colors.muted }]}>
@@ -540,6 +560,20 @@ const styles = StyleSheet.create({
   deletedText: {
     ...Typography.sm,
     fontStyle: 'italic',
+  },
+  autoReplyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.xs,
+    marginBottom: 4,
+  },
+  autoReplyBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
   mediaGrid: {
     flexDirection: 'row',

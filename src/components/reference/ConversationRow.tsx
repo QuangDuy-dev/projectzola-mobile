@@ -20,6 +20,8 @@ export interface ConversationRowProps {
   timestamp?: string | null;
   unreadCount?: number;
   isOnline?: boolean;
+  showOnlineDot?: boolean;
+  isStranger?: boolean;
   isGroup?: boolean;
   isMuted?: boolean;
   isPinned?: boolean;
@@ -42,6 +44,8 @@ export function ConversationRow({
   timestamp,
   unreadCount = 0,
   isOnline = false,
+  showOnlineDot,
+  isStranger = false,
   isGroup = false,
   isMuted = false,
   isPinned = false,
@@ -73,8 +77,8 @@ export function ConversationRow({
           uri={avatarUri}
           name={title}
           size={52}
-          isOnline={isOnline}
-          showOnlineDot={!isGroup}
+          isOnline={showOnlineDot === false ? false : isOnline}
+          showOnlineDot={showOnlineDot ?? !isGroup}
           isGroup={isGroup}
           dotBorderColor={colors.surface}
         />
@@ -100,6 +104,13 @@ export function ConversationRow({
             >
               {title}
             </Text>
+            {isStranger && !isGroup ? (
+              <View style={[styles.strangerBadge, { backgroundColor: `${colors.warning}20` }]}>
+                <Text style={[styles.strangerBadgeText, { color: colors.warning }]}>
+                  Người lạ
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.metaRow}>
@@ -211,6 +222,16 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   titleUnread: {
+    fontWeight: '700',
+  },
+  strangerBadge: {
+    marginLeft: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: Radius.xs,
+  },
+  strangerBadgeText: {
+    fontSize: 10,
     fontWeight: '700',
   },
   metaRow: {

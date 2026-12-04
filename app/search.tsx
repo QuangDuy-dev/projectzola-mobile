@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,14 +9,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
   Clock,
   Compass,
-  MessageCircle,
   Search,
   User,
+  UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react-native';
@@ -24,17 +26,21 @@ import { EmptyView, LoadingView } from '@/components/common/StateViews';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { useDebounce } from '@/hooks/useDebounce';
 import { searchService } from '@/services/api/services';
+import { useAuthStore } from '@/stores/authStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { Radius, Spacing, Typography } from '@/theme/tokens';
-import type { PostDto, UnifiedSearchResponse, UserSearchDto } from '@/types';
+import type { UnifiedSearchResponse, UserSearchDto } from '@/types';
 import { formatRelativeTime } from '@/utils/formatters';
+import { getFriendButtonLabel, performFriendAction } from '@/utils/friendHelpers';
 import { resolveMediaUrl } from '@/utils/mediaUrl';
 
 type SearchTab = 'all' | 'users' | 'posts' | 'conversations';
 
 export default function SearchScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { colors, isDark } = useTheme();
+  const currentUserId = useAuthStore((s) => s.user?.id);
 
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebounce(query, 300);
@@ -43,6 +49,7 @@ export default function SearchScreen() {
   const [results, setResults] = useState<UnifiedSearchResponse | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [pendingFriendIds, setPendingFriendIds] = useState<Record<string, boolean>>({});
 
   // Suggestions fetch on typing
   useEffect(() => {
@@ -79,6 +86,57 @@ export default function SearchScreen() {
   const convsList = results?.conversations?.items || [];
 
   const hasAnyResults = usersList.length > 0 || postsList.length > 0 || convsList.length > 0;
+
+  const handleUserFriendAction = async (user: UserSearchDto) => {
+    const status = user.friendshipStatus ?? 'None';
+    if (status === 'Accepted') {
+      router.push(`/profile/${user.id}`);
+      return;
+    }
+    if (pendingFriendIds[user.id]) return;
+
+    setPendingFriendIds((prev) => ({ ...prev, [user.id]: true }));
+    try {
+      const next = await performFriendAction({
+        targetUserId: user.id,
+        currentStatus: status,
+        friendRequestId: user.friendRequestId,
+      });
+
+      setResults((prev) => {
+        if (!prev?.users?.items) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            items: prev.users.items.map((u) =>
+              u.id === user.id
+                ? {
+                    ...u,
+                    friendshipStatus: next.friendshipStatus,
+                    friendRequestId: next.friendRequestId,
+                    friendCount:
+                      next.friendshipStatus === 'Accepted'
+                        ? (u.friendCount ?? 0) + 1
+                        : u.friendCount,
+                  }
+                : u
+            ),
+          },
+        };
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['friends'] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['presence', 'online-friends'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật lời mời kết bạn.';
+      Alert.alert('Lỗi', msg);
+    } finally {
+      setPendingFriendIds((prev) => ({ ...prev, [user.id]: false }));
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -181,24 +239,81 @@ export default function SearchScreen() {
 
               {usersList.map((user) => {
                 const avatarUri = resolveMediaUrl(user.avatarUrl);
+                const isMe = Boolean(
+                  currentUserId && user.id.toLowerCase() === currentUserId.toLowerCase()
+                );
+                const fStatus = user.friendshipStatus ?? 'None';
+                const isAccepted = fStatus === 'Accepted';
+                const isPendingSent = fStatus === 'PendingSent';
+                const isPendingReceived = fStatus === 'PendingReceived';
+                const isBusy = Boolean(pendingFriendIds[user.id]);
+                const btnBg =
+                  isAccepted || isPendingSent
+                    ? colors.surfaceSecondary
+                    : isPendingReceived
+                      ? colors.success
+                      : colors.primary;
+                const btnTextColor =
+                  isAccepted || isPendingSent ? colors.textSecondary : '#FFFFFF';
+
                 return (
-                  <Pressable
+                  <View
                     key={user.id}
-                    onPress={() => router.push(`/profile/${user.id}`)}
-                    style={({ pressed }) => [
+                    style={[
                       styles.userRow,
                       {
                         borderBottomColor: colors.divider,
-                        backgroundColor: pressed ? colors.pressed : colors.surface,
+                        backgroundColor: colors.surface,
                       },
                     ]}
                   >
-                    <UserAvatar uri={avatarUri} name={user.displayName} size={44} />
-                    <View style={styles.userCol}>
-                      <Text style={[styles.userName, { color: colors.text }]}>{user.displayName}</Text>
-                      <Text style={[styles.userHandle, { color: colors.muted }]}>@{user.username}</Text>
-                    </View>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => router.push(`/profile/${user.id}`)}
+                      style={styles.userInfoPress}
+                    >
+                      <UserAvatar uri={avatarUri} name={user.displayName} size={44} showOnlineDot={false} />
+                      <View style={styles.userCol}>
+                        <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
+                          {user.displayName}
+                        </Text>
+                        <Text style={[styles.userHandle, { color: colors.muted }]} numberOfLines={1}>
+                          @{user.username}
+                        </Text>
+                      </View>
+                    </Pressable>
+
+                    {!isMe ? (
+                      <Pressable
+                        onPress={() => void handleUserFriendAction(user)}
+                        disabled={isBusy}
+                        style={[
+                          styles.friendActionBtn,
+                          {
+                            backgroundColor: btnBg,
+                            borderColor: colors.border,
+                            borderWidth: isAccepted || isPendingSent ? 1 : 0,
+                          },
+                        ]}
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color={btnTextColor} />
+                        ) : (
+                          <>
+                            {isAccepted ? (
+                              <UserCheck size={14} color={colors.success} />
+                            ) : isPendingSent ? (
+                              <Clock size={14} color={colors.muted} />
+                            ) : (
+                              <UserPlus size={14} color="#FFFFFF" />
+                            )}
+                            <Text style={[styles.friendActionText, { color: btnTextColor }]}>
+                              {getFriendButtonLabel(fStatus)}
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    ) : null}
+                  </View>
                 );
               })}
             </View>
@@ -353,9 +468,30 @@ const styles = StyleSheet.create({
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: Spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: Spacing.sm,
+  },
+  userInfoPress: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
+  },
+  friendActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.md,
+    height: 34,
+    borderRadius: Radius.full,
+    minWidth: 96,
+  },
+  friendActionText: {
+    ...Typography.xs,
+    fontWeight: '700',
   },
   userCol: {
     flex: 1,

@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 echo ========================================================
 echo       QUY TRINH CAP NHAT GIAO DIEN (ZOLA MOBILE APP)
@@ -112,9 +113,16 @@ if "%STATUS_SIZE%"=="0" (
     echo -> Khong co file nao thay doi moi de commit.
 ) else (
     git add .
-    set /p commit_msg="Nhap ghi chu cho lan cap nhat (hoac an Enter): "
-    if "%commit_msg%"=="" set commit_msg=update: update mobile UI & features
-    git commit -m "%commit_msg%"
+    set "commit_msg="
+    set /p "commit_msg=Nhap ghi chu cho lan cap nhat (hoac an Enter): "
+    if "!commit_msg!"=="" set "commit_msg=update: update mobile UI and features"
+    git commit -m "!commit_msg!"
+    if errorlevel 1 (
+        echo.
+        echo [LOI] git commit that bai! Vui long kiem tra lai.
+        pause
+        exit /b 1
+    )
 )
 
 echo.
