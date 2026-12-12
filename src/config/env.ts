@@ -44,7 +44,7 @@ export function setEnvStorageAdapter(adapter: AsyncKeyValueStorage): void {
 }
 
 const DEFAULT_API_BASE_URL = normalizeUrl(
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://provincially-dialytic-stefany.ngrok-free.dev'
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://projectzola-server-production.up.railway.app'
 );
 
 const LOCAL_API_BASE_URL = normalizeUrl(

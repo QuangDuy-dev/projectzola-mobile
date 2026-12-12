@@ -14,7 +14,7 @@ export const apiClient = axios.create({
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
   },
-  timeout: 30000,
+  timeout: 45000,
 });
 
 onApiBaseUrlChange((newBaseUrl) => {
@@ -26,7 +26,10 @@ function isAuthEndpoint(url?: string): boolean {
   return (
     url.includes('/auth/login') ||
     url.includes('/auth/register') ||
-    url.includes('/auth/refresh')
+    url.includes('/auth/refresh') ||
+    url.includes('/auth/send-otp') ||
+    url.includes('/auth/verify-otp') ||
+    url.includes('/auth/forgot-password')
   );
 }
 
