@@ -65,9 +65,17 @@ export default function ForgotPasswordScreen() {
 
     setIsSendingOtp(true);
     try {
-      await authService.sendOtp({ email: cleanEmail, purpose: 'ForgotPassword' });
+      const res = await authService.sendOtp({ email: cleanEmail, purpose: 'ForgotPassword' });
       setOtpCountdown(60);
-      setSuccessMessage(`Mã xác thực đã được gửi tới ${cleanEmail}.`);
+      if (res?.devOtpHint) {
+        setSuccessMessage(
+          `Chế độ thử nghiệm (chưa cấu hình SMTP): Mã OTP của bạn là ${res.devOtpHint}`
+        );
+      } else {
+        setSuccessMessage(
+          `Mã xác thực OTP 6 chữ số đã được gửi tới ${cleanEmail}. Vui lòng kiểm tra hộp thư (hoặc thư mục Spam).`
+        );
+      }
     } catch (err: unknown) {
       const errObj = err as Error & { errors?: string[] };
       setErrorMessage(
